@@ -12,6 +12,9 @@ const NATIF = !!window.Capacitor?.isNativePlatform?.();
 const PLUGINS = window.Capacitor?.Plugins || {};
 const RAFRAICHISSEMENT = 10 * 60000;
 
+// Les alertes ntfy (appli fermée) visent un seul lieu, celui des secrets du dépôt : réservées au site, cachées dans l'APK.
+if (NATIF) $('#bloc-ntfy').hidden = true;
+
 // ---------- stockage local (peut être indisponible : on ne compte pas dessus) ----------
 const stock = {
   lire(cle, defaut) {

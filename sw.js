@@ -1,10 +1,10 @@
 // Service worker : l'appli s'ouvre même hors connexion (les prévisions, elles, viennent du réseau).
-const VERSION = 'pluie-v8';
+const VERSION = 'pluie-v9';
 const FICHIERS = [
   './',
   'index.html',
-  'css/style.css?v=8',
-  'js/app.js?v=8',
+  'css/style.css?v=9',
+  'js/app.js?v=9',
   'js/meteo.js',
   'js/radar.js',
   'js/config.js',
