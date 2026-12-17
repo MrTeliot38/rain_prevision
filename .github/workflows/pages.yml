@@ -33,7 +33,7 @@ jobs:
           CARTO_KEY: ${{ secrets.CARTO_KEY }}
         run: |
           mkdir -p _site
-          cp -r index.html css js icons vendor manifest.webmanifest sw.js .nojekyll _site/
+          cp -r index.html confidentialite.html css js icons vendor manifest.webmanifest sw.js .nojekyll _site/
           if [ -n "$CARTO_KEY" ]; then
             printf "export const CLE_CARTO = '%s';\n" "$CARTO_KEY" > _site/js/config.js
             echo "Clé CARTO insérée."

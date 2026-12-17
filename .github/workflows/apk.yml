@@ -3,6 +3,7 @@ name: APK Android
 # Fabrique l'APK à chaque modification de l'appli, et la publie dans « Releases ».
 # Lien permanent vers la dernière version :
 # https://github.com/MrTeliot38/rain_prevision/releases/latest/download/PluieEnVue.apk
+# Le même workflow fabrique PluieEnVue.aab (format exigé par Google Play), joint à la release.
 
 on:
   push:
@@ -63,6 +64,13 @@ jobs:
           cp ../../res/drawable/ic_stat_pluie.xml $RES/drawable/
           find $RES -name 'splash.png' -exec cp ../../res/splash.png {} \;
           sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>#' src/main/AndroidManifest.xml
+          # Alarmes exactes : ajoutées par le module de notifications, mais inutiles (les
+          # notifications partent tout de suite) et refusées par Google Play hors réveils et agendas.
+          grep -q 'xmlns:tools' src/main/AndroidManifest.xml || \
+            sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#& xmlns:tools="http://schemas.android.com/tools"#' src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />\n</manifest>#' src/main/AndroidManifest.xml
+          grep -q 'xmlns:tools' src/main/AndroidManifest.xml
+          cat src/main/AndroidManifest.xml
           sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]+\"/versionName \"1.${{ github.run_number }}\"/" build.gradle
           grep -E "versionCode|versionName" build.gradle
 
@@ -94,8 +102,18 @@ jobs:
             "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk aligne.apk
             "$BT/apksigner" sign --ks "$RUNNER_TEMP/signature.keystore" --ks-pass env:KS_PASS --key-pass env:KS_PASS \
               --out "$GITHUB_WORKSPACE/PluieEnVue.apk" aligne.apk
-            rm -f "$RUNNER_TEMP/signature.keystore"
             echo "Signé avec la clé du dépôt."
+            # AAB pour Google Play, signé avec la même clé (clé d'importation).
+            ./gradlew bundleRelease --no-daemon --stacktrace
+            ALIAS=$(keytool -list -keystore "$RUNNER_TEMP/signature.keystore" -storepass "$KS_PASS" \
+              | grep -i "PrivateKeyEntry" | head -1 | cut -d, -f1)
+            echo "Alias de la clé : $ALIAS"
+            jarsigner -sigalg SHA256withRSA -digestalg SHA-256 \
+              -keystore "$RUNNER_TEMP/signature.keystore" -storepass:env KS_PASS -keypass:env KS_PASS \
+              -signedjar "$GITHUB_WORKSPACE/PluieEnVue.aab" app/build/outputs/bundle/release/app-release.aab "$ALIAS"
+            rm -f "$RUNNER_TEMP/signature.keystore"
+            keytool -printcert -jarfile "$GITHUB_WORKSPACE/PluieEnVue.aab" | grep -i "SHA256"
+            ls -la "$GITHUB_WORKSPACE/PluieEnVue.aab"
           else
             ./gradlew assembleDebug --no-daemon --stacktrace
             cp app/build/outputs/apk/debug/app-debug.apk "$GITHUB_WORKSPACE/PluieEnVue.apk"
@@ -109,7 +127,11 @@ jobs:
           tag_name: apk-${{ github.run_number }}
           name: Pluie en vue 1.${{ github.run_number }}
           make_latest: true
-          files: PluieEnVue.apk
+          files: |
+            PluieEnVue.apk
+            PluieEnVue.aab
+          fail_on_unmatched_files: false
           body: |
             APK Android de Pluie en vue (version 1.${{ github.run_number }}).
             Télécharge **PluieEnVue.apk** ci-dessous depuis le téléphone, puis ouvre le fichier pour l'installer.
+            **PluieEnVue.aab** sert uniquement à l'envoi sur la Google Play Console.
