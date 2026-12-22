@@ -233,6 +233,8 @@ select, input[type="time"], input[name="nom"], input[type="search"] {
 .interrupteur input { width: 20px; height: 20px; accent-color: var(--accent); }
 .aide { font-size: .8rem; color: var(--doux); line-height: 1.4; }
 .aide code { font-size: .75rem; }
+.mentions { text-align: center; margin: 20px 0 8px; }
+.mentions a { color: inherit; }
 
 .btn-principal, .btn-secondaire {
   border-radius: 12px;

@@ -10,7 +10,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
   <header class="entete">
@@ -193,6 +193,12 @@
         <button type="button" class="btn-secondaire" id="btn-copier-config">Copier la configuration</button>
         <textarea id="config-json" class="config-json" readonly rows="8" hidden></textarea>
       </details>
+
+      <!-- Mentions : sources des données et politique de confidentialité (exigée par Google Play) -->
+      <p class="aide mentions">
+        Données : Météo-France (AROME, ARPEGE) via Open-Meteo · Radar RainViewer<br>
+        <a href="https://mrteliot38.github.io/rain_prevision/confidentialite.html" target="_blank" rel="noopener">Politique de confidentialité</a>
+      </p>
     </section>
   </main>
 
@@ -228,6 +234,6 @@
   </dialog>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="js/app.js?v=9"></script>
+  <script type="module" src="js/app.js?v=10"></script>
 </body>
 </html>
