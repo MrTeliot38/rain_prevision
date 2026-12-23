@@ -2,7 +2,8 @@
   "alerte_imminente": {
     "active": true,
     "avance_minutes": 30,
-    "seuil": "faible"
+    "seuil": "faible",
+    "averses_possibles": true
   },
   "alertes_programmees": [
     {

@@ -1,9 +1,9 @@
 import {
-  chargerPrevision, resumer, prochainePluie, rechercherLieu, nomDuLieu,
+  chargerPrevision, resumer, prochainePluie, prochaineAverse, rechercherLieu, nomDuLieu,
   niveauDepuisTaux, rangNiveau, LIBELLES,
 } from './meteo.js';
 import { Radar, formatDuree } from './radar.js';
-import { prevoirParRadar, fusionner } from './nowcast.js';
+import { prevoirParRadar, fusionner, risqueDansLHeure } from './nowcast.js';
 import { chargerSemaine, rendreSemaine } from './semaine.js';
 
 const $ = (s) => document.querySelector(s);
@@ -38,15 +38,19 @@ const etat = {
   semaine: null,
   prevision: stock.lire('derniere-prevision', null),
   periode: stock.lire('periode', 2),
-  alerte: stock.lire('alerte', { active: false, seuil: 'faible', avance: 30 }),
+  alerte: { possibles: true, ...stock.lire('alerte', { active: false, seuil: 'faible', avance: 30 }) },
   programmees: stock.lire('programmees', [
     { nom: 'Matin', heure: '07:00', jours: ['lun', 'mar', 'mer', 'jeu', 'ven'], horizon_heures: 12, seuil: 'faible', si_sec: true },
   ]),
   derniereNotif: stock.lire('derniere-notif', null),
+  dernierePossible: stock.lire('derniere-possible', null),
 };
 
 const heureCourte = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
 const mm = (v) => (v > 0 && v < 0.05 ? '< 0,1 mm' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} mm`);
+
+// Risque affiché : arrondi à 5 %, jamais 0 ni 100 % (une prévision n'est jamais certaine).
+const pourcent = (r) => `${Math.min(95, Math.max(5, Math.round(r * 20) * 5))} %`;
 
 function jourRelatif(t) {
   const d = new Date(t);
@@ -246,7 +250,7 @@ async function actualiser() {
     // les 2 premières heures s'appuient sur le radar observé, le modèle prend le relais ensuite
     prev.quartModele = prev.quart;
     prev.quart = fusionner(prev.quart, nc);
-    prev.radar = nc ? { t0: nc.t0, observe: nc.observeMaintenant, vitesse: nc.vitesseKmH, fiable: nc.fiable } : null;
+    prev.radar = nc ? { t0: nc.t0, observe: nc.observeMaintenant, vitesse: nc.vitesseKmH, fiable: nc.fiable, pas: nc.pas } : null;
     etat.prevision = prev;
     etat.nowcast = nc;
     radar?.definirNowcast(nc);
@@ -268,6 +272,8 @@ function afficher() {
 
   // bandeau : ce qui arrive dans l'heure
   const proche = prochainePluie(prev, 'faible', maintenant, 2);
+  const averse = prochaineAverse(prev, maintenant, 1);
+  const risque = prev.radar?.pas ? risqueDansLHeure(prev.radar.pas, maintenant) : null;
   const bandeau = $('#bandeau');
   if (proche && proche.debut - maintenant <= 60 * 60000) {
     bandeau.dataset.niveau = proche.niveau;
@@ -276,6 +282,10 @@ function afficher() {
       : `Pluie ${LIBELLES[proche.niveau]} dans ${formatDuree(proche.dansMinutes)}`;
     $('#bandeau-detail').textContent =
       `${proche.enCours ? 'Jusqu\'à' : `Vers ${heureCourte(proche.debut)}, jusqu'à`} ${heureCourte(proche.fin)} environ · ${mm(proche.total)} au total`;
+  } else if (averse) {
+    bandeau.dataset.niveau = 'possible';
+    $('#bandeau-titre').textContent = averse.dansMinutes < 2 ? 'Averse possible maintenant' : `Averse possible dans ${formatDuree(averse.dansMinutes)}`;
+    $('#bandeau-detail').textContent = `Vers ${heureCourte(averse.debut)}, sans certitude : elle peut aussi t'éviter`;
   } else {
     bandeau.dataset.niveau = 'sec';
     const suite = prochainePluie(prev, 'faible', maintenant, 24);
@@ -287,6 +297,8 @@ function afficher() {
         ? `Prochaine pluie vers ${jourRelatif(h.debut)}${heureCourte(h.debut)}`
         : 'Rien de prévu sur les 24 prochaines heures';
   }
+  // le risque d'erreur, dit clairement
+  $('#bandeau-risque').textContent = risque == null || proche?.enCours ? '' : `Risque de pluie dans l'heure : ${pourcent(risque)}`;
   $('#bandeau-icone').innerHTML = iconeMeteo(bandeau.dataset.niveau);
   dessinerRuban(prev, maintenant);
   // d'où vient l'information
@@ -307,7 +319,7 @@ function afficher() {
 
 // ---------- bandeau : icône et ruban des 2 prochaines heures ----------
 function iconeMeteo(niveau) {
-  const gouttes = { sec: 0, faible: 1, moderee: 2, forte: 3 }[niveau] ?? 0;
+  const gouttes = { sec: 0, possible: 1, faible: 1, moderee: 2, forte: 3 }[niveau] ?? 0;
   const x = [[24], [18, 30], [14, 24, 34]][gouttes - 1] || [];
   const nuage = '<path d="M14 30a8 8 0 0 1 1-15.9A11 11 0 0 1 36 15a7.5 7.5 0 0 1 .5 15z" fill="currentColor"/>';
   const soleil = gouttes ? '' : '<circle cx="34" cy="13" r="6" fill="#fde68a"/>';
@@ -329,9 +341,9 @@ function dessinerRuban(prev, maintenant) {
   let svg = `<svg viewBox="0 0 ${L} ${H}" preserveAspectRatio="none" role="img" aria-label="Intensité de pluie, 2 prochaines heures">`;
   svg += `<line x1="0" x2="${L}" y1="${H - bas}" y2="${H - bas}" class="ruban-base"/>`;
   for (const p of pas) {
-    const niveau = niveauDepuisTaux(p.taux);
+    const niveau = p.possible ? 'possible' : niveauDepuisTaux(p.taux);
     if (niveau === 'sec') continue;
-    const h = Math.max(4, ((p.taux || 0) / max) * (H - bas - 4));
+    const h = p.possible ? 9 : Math.max(4, ((p.taux || 0) / max) * (H - bas - 4));
     const x0 = x(p.debut) + 1, l = Math.max(2, x(Math.min(p.fin, fin)) - x(p.debut) - 2);
     svg += `<rect x="${x0}" y="${H - bas - h}" width="${l}" height="${h}" rx="2" class="ruban-barre" data-niveau="${niveau}"/>`;
   }
@@ -368,7 +380,7 @@ function seriePrecise(prev, debut, fin) {
     .map((p) => {
       const d = Math.max(p.debut, debut, p.duree === 60 ? couverture : 0);
       const f = Math.min(p.fin, fin);
-      return { debut: d, fin: f, mm: (p.mm * (f - d)) / (p.fin - p.debut), taux: p.taux, duree: p.duree };
+      return { debut: d, fin: f, mm: (p.mm * (f - d)) / (p.fin - p.debut), taux: p.taux, duree: p.duree, possible: p.possible, risque: p.risque };
     })
     .filter((p) => p.fin > p.debut);
 }
@@ -405,6 +417,11 @@ function dessinerGraphique() {
   $('#resume-periode').innerHTML = r.niveau === 'sec'
     ? `<b>Pas de pluie</b> prévue sur les ${h} prochaines heures.`
     : `<b>${mm(r.total)}</b> sur ${h} h · pluie ${LIBELLES[r.niveau]} ${r.debut - maintenant < 120000 ? 'en cours' : `dès ${heureCourte(r.debut)}`}, jusqu'à ${heureCourte(r.fin)} · pic ${arrondi1(r.tauxMax).toLocaleString('fr-FR')} mm/h`;
+
+  const averse = prochaineAverse(prev, maintenant, h);
+  if (averse && (r.niveau === 'sec' || averse.debut < r.debut)) {
+    $('#resume-periode').innerHTML += `${r.niveau === 'sec' ? '' : '.'} Averse possible ${averse.dansMinutes < 2 ? 'dès maintenant' : `vers ${heureCourte(averse.debut)}`}, sans certitude.`;
+  }
 
   // géométrie
   const L = 340, H = 180, bas = 22, haut = 20, gauche = 30, droite = 34;
@@ -450,9 +467,13 @@ function dessinerGraphique() {
   const etiquettes = h <= 2;
   for (const p of serie) {
     const niveau = niveauDepuisTaux(p.taux);
-    if (niveau === 'sec') continue;
     const x0 = x(p.debut) + 0.6;
     const l = Math.max(1, x(p.fin) - x(p.debut) - 1.2);
+    if (p.possible) {
+      svg += `<rect x="${x0}" y="${base - 14}" width="${l}" height="14" rx="1.5" data-niveau="possible"><title>${heureCourte(p.debut)}–${heureCourte(p.fin)} : averse possible (risque ${pourcent(p.risque)})</title></rect>`;
+      continue;
+    }
+    if (niveau === 'sec') continue;
     const y = Math.min(base - 2, yTaux(p.taux));
     svg += `<rect x="${x0}" y="${y}" width="${l}" height="${base - y}" rx="1.5" data-niveau="${niveau}"><title>${heureCourte(p.debut)}–${heureCourte(p.fin)} : ${mm(arrondi1(p.mm))} (${LIBELLES[niveau]}, ${arrondi1(p.taux).toLocaleString('fr-FR')} mm/h)</title></rect>`;
     if (etiquettes && p.mm >= 0.05 && l > 14) {
@@ -465,7 +486,7 @@ function dessinerGraphique() {
     const chemin = points.map(([px, v], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${yCumul(v).toFixed(1)}`).join(' ');
     svg += `<path d="${chemin}" class="courbe-cumul"/>`;
   } else {
-    svg += `<text x="${gauche + largeurUtile / 2}" y="${(base + haut) / 2}" class="vide-svg" text-anchor="middle">Pas de pluie prévue</text>`;
+    svg += `<text x="${gauche + largeurUtile / 2}" y="${(base + haut) / 2}" class="vide-svg" text-anchor="middle">${averse ? 'Pas de pluie sûre, averse possible' : 'Pas de pluie prévue'}</text>`;
   }
   svg += '</svg>';
   zone.innerHTML = svg;
@@ -484,6 +505,7 @@ async function majFormulaireAlerte() {
   $('#alerte-active').checked = etat.alerte.active;
   $('#alerte-seuil').value = etat.alerte.seuil;
   $('#alerte-avance').value = String(etat.alerte.avance);
+  $('#alerte-possibles').checked = etat.alerte.possibles;
   const n = await permissionNotifs().catch(() => 'indisponible');
   $('#etat-notifs').textContent = {
     granted: 'Notifications autorisées. L\'appli vérifie toutes les 10 minutes tant qu\'elle est ouverte.',
@@ -517,12 +539,13 @@ async function notifier(titre, corps, tag) {
   else new Notification(titre, options);
 }
 
-['#alerte-active', '#alerte-seuil', '#alerte-avance'].forEach((s) =>
+['#alerte-active', '#alerte-seuil', '#alerte-avance', '#alerte-possibles'].forEach((s) =>
   $(s).addEventListener('change', async () => {
     etat.alerte = {
       active: $('#alerte-active').checked,
       seuil: $('#alerte-seuil').value,
       avance: +$('#alerte-avance').value,
+      possibles: $('#alerte-possibles').checked,
     };
     if (etat.alerte.active) await demanderNotifs();
     stock.ecrire('alerte', etat.alerte);
@@ -540,14 +563,28 @@ $('#btn-test-notif').addEventListener('click', async () => {
 function verifierAlerte() {
   if (!etat.alerte.active || !etat.prevision) return;
   const maintenant = Date.now();
-  const p = prochainePluie(etat.prevision, etat.alerte.seuil, maintenant, 2);
-  if (!p || p.debut - maintenant > etat.alerte.avance * 60000) return;
+  const { seuil, avance, possibles } = etat.alerte;
+  const bientot = (p) => p && p.debut - maintenant <= avance * 60000;
+  const recente = (t) => t && maintenant - t < 90 * 60000;
+  const risque = etat.prevision.radar?.pas ? risqueDansLHeure(etat.prevision.radar.pas, maintenant) : null;
   // une seule alerte par épisode (pas de nouvelle alerte dans les 90 min)
-  if (etat.derniereNotif && maintenant - etat.derniereNotif < 90 * 60000) return;
-  etat.derniereNotif = maintenant;
-  stock.ecrire('derniere-notif', maintenant);
-  const titre = `Attention, pluie ${LIBELLES[p.niveau]} ${p.enCours ? 'en cours' : `d'ici ${formatDuree(p.dansMinutes)}`}`;
-  notifier(titre, `${etat.lieu.nom} : vers ${heureCourte(p.debut)}, environ ${mm(p.total)} jusqu'à ${heureCourte(p.fin)}.`, 'pluie');
+  const p = prochainePluie(etat.prevision, seuil, maintenant, 2);
+  if (bientot(p)) {
+    if (recente(etat.derniereNotif)) return;
+    etat.derniereNotif = maintenant;
+    stock.ecrire('derniere-notif', maintenant);
+    const titre = `Attention, pluie ${LIBELLES[p.niveau]} ${p.enCours ? 'en cours' : `d'ici ${formatDuree(p.dansMinutes)}`}`;
+    const surete = p.enCours || risque == null ? '' : ` Risque : ${pourcent(risque)}.`;
+    notifier(titre, `${etat.lieu.nom} : vers ${heureCourte(p.debut)}, environ ${mm(p.total)} jusqu'à ${heureCourte(p.fin)}.${surete}`, 'pluie');
+    return;
+  }
+  // averse possible : l'intensité est trop incertaine pour un seuil modéré ou fort. Elle n'empêche pas l'alerte ferme de suivre.
+  const averse = possibles && seuil === 'faible' ? prochaineAverse(etat.prevision, maintenant, 1) : null;
+  if (!bientot(averse) || recente(etat.derniereNotif) || recente(etat.dernierePossible)) return;
+  etat.dernierePossible = maintenant;
+  stock.ecrire('derniere-possible', maintenant);
+  notifier(`Averse possible ${averse.dansMinutes < 2 ? 'maintenant' : `d'ici ${formatDuree(averse.dansMinutes)}`}`,
+    `${etat.lieu.nom} : vers ${heureCourte(averse.debut)}, sans certitude.${risque == null ? '' : ` Risque : ${pourcent(risque)}.`}`, 'pluie');
 }
 
 // ---------- alertes programmées (configuration du service en arrière-plan) ----------
@@ -594,7 +631,7 @@ $('#form-programmee').addEventListener('submit', (e) => {
 
 function configJson() {
   return JSON.stringify({
-    alerte_imminente: { active: etat.alerte.active, avance_minutes: etat.alerte.avance, seuil: etat.alerte.seuil },
+    alerte_imminente: { active: etat.alerte.active, avance_minutes: etat.alerte.avance, seuil: etat.alerte.seuil, averses_possibles: etat.alerte.possibles },
     alertes_programmees: etat.programmees,
   }, null, 2);
 }

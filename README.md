@@ -71,7 +71,7 @@ Le service vérifie la prévision **toutes les 10 minutes**. GitHub peut retarde
 
 ```json
 {
-  "alerte_imminente": { "active": true, "avance_minutes": 30, "seuil": "faible" },
+  "alerte_imminente": { "active": true, "avance_minutes": 30, "seuil": "faible", "averses_possibles": true },
   "alertes_programmees": [
     { "nom": "Matin", "heure": "07:00", "jours": ["lun","mar","mer","jeu","ven"],
       "horizon_heures": 12, "seuil": "faible", "si_sec": true }

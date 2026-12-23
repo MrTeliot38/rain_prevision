@@ -129,6 +129,18 @@ export function prochainePluie(prev, niveauMin = 'faible', maintenant = Date.now
   };
 }
 
+// Prochaine averse « possible » : pas assez sûre pour être annoncée comme une pluie.
+export function prochaineAverse(prev, maintenant = Date.now(), dansHeures = 1) {
+  const limite = maintenant + dansHeures * 3600000;
+  const pas = prev.quart.filter((p) => p.fin > maintenant && p.debut < limite);
+  const i = pas.findIndex((p) => p.possible);
+  if (i === -1) return null;
+  let j = i;
+  while (j + 1 < pas.length && pas[j + 1].possible) j++;
+  const debut = Math.max(pas[i].debut, maintenant);
+  return { debut, fin: pas[j].fin, dansMinutes: Math.max(0, Math.round((debut - maintenant) / 60000)) };
+}
+
 // Grille de points autour du lieu, pour l'animation « radar prévu ».
 export function grilleAutour(lat, lon, n = 13, pasLat = 0.07) {
   const pasLon = pasLat / Math.cos((lat * Math.PI) / 180);

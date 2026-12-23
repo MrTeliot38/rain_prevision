@@ -127,6 +127,16 @@ def prochaine_pluie(quarts, seuil, maintenant, dans_heures=2):
     return None
 
 
+def prochaine_averse(quarts, maintenant, dans_heures=1):
+    """Prochaine averse « possible » : pas assez sûre pour être annoncée comme une pluie."""
+    limite = maintenant + timedelta(hours=dans_heures)
+    p = next((p for p in quarts if p["fin"] > maintenant and p["debut"] < limite and p.get("possible")), None)
+    if not p:
+        return None
+    debut = max(p["debut"], maintenant)
+    return {"debut": debut, "dans_min": max(0, round((debut - maintenant).total_seconds() / 60))}
+
+
 # ---------------------------------------------------------------- textes
 def hhmm(dt):
     return dt.astimezone(FUSEAU).strftime("%Hh%M")
@@ -143,10 +153,23 @@ def duree(minutes):
     return f"{h} h {m:02d}" if m else f"{h} h"
 
 
-def message_imminent(p, lieu):
+def pourcent(risque):
+    """Arrondi à 5 %, jamais 0 ni 100 % : une prévision n'est jamais certaine."""
+    return f"{min(95, max(5, int(risque * 20 + 0.5) * 5))} %"
+
+
+def message_possible(a, lieu, risque):
+    quand = "maintenant" if a["dans_min"] < 2 else f"d'ici {duree(a['dans_min'])}"
+    corps = f"{lieu} : vers {hhmm(a['debut'])}, sans certitude."
+    return f"Averse possible {quand}", corps + (f" Risque : {pourcent(risque)}." if risque is not None else "")
+
+
+def message_imminent(p, lieu, risque=None):
     quand = "en cours" if p["en_cours"] else f"d'ici {duree(p['dans_min'])}"
     titre = f"Attention : pluie {LIBELLES[p['niveau']]} {quand}"
     corps = f"{lieu} : vers {hhmm(p['debut'])}, environ {mm(p['total'])} jusqu'à {hhmm(p['fin'])}."
+    if risque is not None and not p["en_cours"]:
+        corps += f" Risque : {pourcent(risque)}."
     return titre, corps
 
 
@@ -225,12 +248,14 @@ def main():
     heures = serie(donnees.get("hourly"), 60)
 
     # les 2 premières heures s'appuient sur le radar observé (les modèles ratent souvent les pluies faibles)
+    risque = None
     if not args.simulation and not args.sans_radar:
         try:
             import radar
             nc = radar.prevoir(lat, lon)
             quarts = radar.fusionner(quarts, nc, maintenant)
-            print(f"Radar de {nc['t0'].astimezone(FUSEAU):%H:%M} : {nc['pas'][0]['taux']:.2f} mm/h ici"
+            risque = radar.risque_dans_l_heure(nc["pas"], maintenant)
+            print(f"Radar de {nc['t0'].astimezone(FUSEAU):%H:%M} : {nc['pas'][0]['taux']:.2f} mm/h ici, risque dans l'heure {risque:.0%}"
                   + (" (déplacement mesuré)" if nc["fiable"] else ""))
         except Exception as e:  # le radar est un plus : sans lui, on garde le modèle
             print(f"Radar indisponible ({e}) : modèle seul.")
@@ -241,12 +266,23 @@ def main():
     if imm.get("active"):
         p = prochaine_pluie(quarts, imm.get("seuil", "faible"), maintenant)
         avance = timedelta(minutes=int(imm.get("avance_minutes", 30)))
-        derniere = etat.get("derniere_imminente")
-        deja = derniere and maintenant - datetime.fromisoformat(derniere) < timedelta(minutes=90)
-        if p and p["debut"] - maintenant <= avance and not deja:
-            titre, corps = message_imminent(p, lieu)
+
+        def recente(cle):
+            return bool(etat.get(cle)) and maintenant - datetime.fromisoformat(etat[cle]) < timedelta(minutes=90)
+
+        ferme = p and p["debut"] - maintenant <= avance
+        # l'intensité d'une averse possible est trop incertaine pour un seuil modéré ou fort
+        averse = (prochaine_averse(quarts, maintenant)
+                  if not ferme and imm.get("averses_possibles") and imm.get("seuil", "faible") == "faible" else None)
+        if ferme and not recente("derniere_imminente"):
+            titre, corps = message_imminent(p, lieu, risque)
             envoyer(titre, corps, 5 if p["niveau"] == "forte" else 4, args.essai)
             etat["derniere_imminente"] = maintenant.isoformat()
+            modifie = True
+        elif (averse and averse["debut"] - maintenant <= avance
+              and not recente("derniere_imminente") and not recente("derniere_possible")):
+            envoyer(*message_possible(averse, lieu, risque), 3, args.essai)
+            etat["derniere_possible"] = maintenant.isoformat()
             modifie = True
 
     # 2. alertes programmées

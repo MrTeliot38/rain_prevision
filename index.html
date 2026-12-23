@@ -10,7 +10,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=10">
+  <link rel="stylesheet" href="css/style.css?v=11">
 </head>
 <body>
   <header class="entete">
@@ -38,6 +38,7 @@
           <div>
             <div class="bandeau-titre" id="bandeau-titre">Chargement des prévisions…</div>
             <div class="bandeau-detail" id="bandeau-detail"></div>
+            <div class="bandeau-risque" id="bandeau-risque"></div>
           </div>
         </div>
         <div class="ruban" id="ruban" aria-label="Pluie dans les 2 prochaines heures"></div>
@@ -61,12 +62,27 @@
         <p class="resume-periode" id="resume-periode"></p>
         <div id="graphique" class="graphique"></div>
         <div class="legende">
+          <span><i data-niveau="possible"></i>possible</span>
           <span><i data-niveau="faible"></i>faible</span>
           <span><i data-niveau="moderee"></i>modérée</span>
           <span><i data-niveau="forte"></i>forte</span>
           <span><i class="cumul"></i>cumul</span>
         </div>
       </div>
+      <details class="bloc avance fiabilite">
+        <summary><span><b>L'appli peut-elle se tromper ?</b><small>Oui : voici à quelle fréquence</small></span></summary>
+        <p class="aide">Quand il y a de la pluie dans la région, pour l'heure qui vient :</p>
+        <table>
+          <tr><th>L'appli annonce</th><th>Ce qui arrive vraiment</th></tr>
+          <tr><td><b>Pluie</b></td><td>Il pleut environ <b>8 fois sur 10</b>. 2 fois sur 10, la pluie ne vient pas.</td></tr>
+          <tr><td><b>Averse possible</b></td><td>Il pleut environ <b>4 fois sur 10</b>. 6 fois sur 10, elle ne vient pas.</td></tr>
+          <tr><td><b>Pas de pluie</b></td><td>Il pleut quand même environ <b>1 fois sur 10</b>.</td></tr>
+          <tr><td><b>Pluies non annoncées</b></td><td>Environ <b>1 pluie sur 15</b> en France, et jusqu'à <b>1 sur 3</b> pour la bruine très faible.</td></tr>
+          <tr><td><b>L'heure d'arrivée</b></td><td>Elle se trompe de <b>7 minutes</b> en moyenne.</td></tr>
+        </table>
+        <p class="aide">Les pluies les plus souvent manquées sont la bruine très faible et les averses qui naissent sur place : le radar ne peut pas les voir venir.</p>
+        <p class="aide">Chiffres mesurés en décembre 2026 sur 8 épisodes de pluie en France et une soirée en Europe du Nord, surtout des pluies faibles. Les orages et les grosses perturbations n'ont pas encore été vérifiés.</p>
+      </details>
       <p class="maj" id="maj"></p>
     </section>
 
@@ -140,6 +156,11 @@
             </select>
           </label>
         </div>
+        <label class="interrupteur">
+          <input type="checkbox" id="alerte-possibles">
+          <span>Prévenir aussi pour une averse possible</span>
+        </label>
+        <p class="aide">Tu manqueras moins de pluies, mais environ 6 de ces alertes sur 10 seront pour rien. Seulement avec le seuil « faible ».</p>
         <p class="aide" id="etat-notifs"></p>
         <button type="button" class="btn-secondaire" id="btn-test-notif">Tester une notification</button>
       </div>
@@ -234,6 +255,6 @@
   </dialog>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>
