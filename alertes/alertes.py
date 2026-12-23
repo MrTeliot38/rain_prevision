@@ -133,8 +133,13 @@ def prochaine_averse(quarts, maintenant, dans_heures=1):
     p = next((p for p in quarts if p["fin"] > maintenant and p["debut"] < limite and p.get("possible")), None)
     if not p:
         return None
-    debut = max(p["debut"], maintenant)
-    return {"debut": debut, "dans_min": max(0, round((debut - maintenant).total_seconds() / 60))}
+    debut, faible = max(p["debut"], maintenant), True
+    for x in quarts[quarts.index(p):]:
+        if not x.get("possible") or x["debut"] >= limite:
+            break
+        faible = faible and x.get("attendu", 0) < 1
+    return {"nom": "Risque d'averse faible" if faible else "Averse possible", "debut": debut,
+            "dans_min": max(0, round((debut - maintenant).total_seconds() / 60))}
 
 
 # ---------------------------------------------------------------- textes
@@ -161,7 +166,7 @@ def pourcent(risque):
 def message_possible(a, lieu, risque):
     quand = "maintenant" if a["dans_min"] < 2 else f"d'ici {duree(a['dans_min'])}"
     corps = f"{lieu} : vers {hhmm(a['debut'])}, sans certitude."
-    return f"Averse possible {quand}", corps + (f" Risque : {pourcent(risque)}." if risque is not None else "")
+    return f"{a['nom']} {quand}", corps + (f" Probabilité : {pourcent(risque)}." if risque is not None else "")
 
 
 def message_imminent(p, lieu, risque=None):
@@ -169,7 +174,7 @@ def message_imminent(p, lieu, risque=None):
     titre = f"Attention : pluie {LIBELLES[p['niveau']]} {quand}"
     corps = f"{lieu} : vers {hhmm(p['debut'])}, environ {mm(p['total'])} jusqu'à {hhmm(p['fin'])}."
     if risque is not None and not p["en_cours"]:
-        corps += f" Risque : {pourcent(risque)}."
+        corps += f" Probabilité : {pourcent(risque)}."
     return titre, corps
 
 

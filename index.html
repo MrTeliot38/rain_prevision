@@ -10,7 +10,7 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-  <link rel="stylesheet" href="css/style.css?v=11">
+  <link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
   <header class="entete">
@@ -74,8 +74,9 @@
         <p class="aide">Quand il y a de la pluie dans la région, pour l'heure qui vient :</p>
         <table>
           <tr><th>L'appli annonce</th><th>Ce qui arrive vraiment</th></tr>
-          <tr><td><b>Pluie</b></td><td>Il pleut environ <b>8 fois sur 10</b>. 2 fois sur 10, la pluie ne vient pas.</td></tr>
-          <tr><td><b>Averse possible</b></td><td>Il pleut environ <b>4 fois sur 10</b>. 6 fois sur 10, elle ne vient pas.</td></tr>
+          <tr><td><b>Pluie</b></td><td>Il pleut environ <b>9 fois sur 10</b>. 1 fois sur 10, la pluie ne vient pas.</td></tr>
+          <tr><td><b>Averse possible</b></td><td>Il pleut environ <b>1 fois sur 2</b>.</td></tr>
+          <tr><td><b>Risque d'averse faible</b></td><td>Pluie très légère et brève, sans certitude : il pleut environ <b>1 fois sur 2</b>.</td></tr>
           <tr><td><b>Pas de pluie</b></td><td>Il pleut quand même environ <b>1 fois sur 10</b>.</td></tr>
           <tr><td><b>Pluies non annoncées</b></td><td>Environ <b>1 pluie sur 15</b> en France, et jusqu'à <b>1 sur 3</b> pour la bruine très faible.</td></tr>
           <tr><td><b>L'heure d'arrivée</b></td><td>Elle se trompe de <b>7 minutes</b> en moyenne.</td></tr>
@@ -158,9 +159,9 @@
         </div>
         <label class="interrupteur">
           <input type="checkbox" id="alerte-possibles">
-          <span>Prévenir aussi pour une averse possible</span>
+          <span>Prévenir aussi des averses incertaines</span>
         </label>
-        <p class="aide">Tu manqueras moins de pluies, mais environ 6 de ces alertes sur 10 seront pour rien. Seulement avec le seuil « faible ».</p>
+        <p class="aide">« Averse possible » et « Risque d'averse faible » : tu manqueras moins de pluies, mais environ une de ces alertes sur deux sera pour rien. Seulement avec le seuil « faible ».</p>
         <p class="aide" id="etat-notifs"></p>
         <button type="button" class="btn-secondaire" id="btn-test-notif">Tester une notification</button>
       </div>
@@ -255,6 +256,6 @@
   </dialog>
 
   <script src="vendor/leaflet/leaflet.js"></script>
-  <script type="module" src="js/app.js?v=11"></script>
+  <script type="module" src="js/app.js?v=12"></script>
 </body>
 </html>

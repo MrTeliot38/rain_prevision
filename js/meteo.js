@@ -130,6 +130,7 @@ export function prochainePluie(prev, niveauMin = 'faible', maintenant = Date.now
 }
 
 // Prochaine averse « possible » : pas assez sûre pour être annoncée comme une pluie.
+// « nom » la décrit : « Risque d'averse faible » sous 1 mm/h, « Averse possible » au-dessus.
 export function prochaineAverse(prev, maintenant = Date.now(), dansHeures = 1) {
   const limite = maintenant + dansHeures * 3600000;
   const pas = prev.quart.filter((p) => p.fin > maintenant && p.debut < limite);
@@ -138,7 +139,8 @@ export function prochaineAverse(prev, maintenant = Date.now(), dansHeures = 1) {
   let j = i;
   while (j + 1 < pas.length && pas[j + 1].possible) j++;
   const debut = Math.max(pas[i].debut, maintenant);
-  return { debut, fin: pas[j].fin, dansMinutes: Math.max(0, Math.round((debut - maintenant) / 60000)) };
+  const faible = pas.slice(i, j + 1).every((p) => (p.attendu ?? 0) < 1);
+  return { nom: faible ? 'Risque d\'averse faible' : 'Averse possible', debut, fin: pas[j].fin, dansMinutes: Math.max(0, Math.round((debut - maintenant) / 60000)) };
 }
 
 // Grille de points autour du lieu, pour l'animation « radar prévu ».

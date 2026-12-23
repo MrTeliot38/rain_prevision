@@ -49,7 +49,7 @@ const etat = {
 const heureCourte = (t) => new Date(t).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }).replace(':', 'h');
 const mm = (v) => (v > 0 && v < 0.05 ? '< 0,1 mm' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} mm`);
 
-// Risque affiché : arrondi à 5 %, jamais 0 ni 100 % (une prévision n'est jamais certaine).
+// Probabilité affichée : arrondi à 5 %, jamais 0 ni 100 % (une prévision n'est jamais certaine).
 const pourcent = (r) => `${Math.min(95, Math.max(5, Math.round(r * 20) * 5))} %`;
 
 function jourRelatif(t) {
@@ -284,7 +284,7 @@ function afficher() {
       `${proche.enCours ? 'Jusqu\'à' : `Vers ${heureCourte(proche.debut)}, jusqu'à`} ${heureCourte(proche.fin)} environ · ${mm(proche.total)} au total`;
   } else if (averse) {
     bandeau.dataset.niveau = 'possible';
-    $('#bandeau-titre').textContent = averse.dansMinutes < 2 ? 'Averse possible maintenant' : `Averse possible dans ${formatDuree(averse.dansMinutes)}`;
+    $('#bandeau-titre').textContent = `${averse.nom} ${averse.dansMinutes < 2 ? 'maintenant' : `dans ${formatDuree(averse.dansMinutes)}`}`;
     $('#bandeau-detail').textContent = `Vers ${heureCourte(averse.debut)}, sans certitude : elle peut aussi t'éviter`;
   } else {
     bandeau.dataset.niveau = 'sec';
@@ -298,7 +298,7 @@ function afficher() {
         : 'Rien de prévu sur les 24 prochaines heures';
   }
   // le risque d'erreur, dit clairement
-  $('#bandeau-risque').textContent = risque == null || proche?.enCours ? '' : `Risque de pluie dans l'heure : ${pourcent(risque)}`;
+  $('#bandeau-risque').textContent = risque == null || proche?.enCours ? '' : `Probabilité de pluie dans l'heure : ${pourcent(risque)}`;
   $('#bandeau-icone').innerHTML = iconeMeteo(bandeau.dataset.niveau);
   dessinerRuban(prev, maintenant);
   // d'où vient l'information
@@ -380,7 +380,7 @@ function seriePrecise(prev, debut, fin) {
     .map((p) => {
       const d = Math.max(p.debut, debut, p.duree === 60 ? couverture : 0);
       const f = Math.min(p.fin, fin);
-      return { debut: d, fin: f, mm: (p.mm * (f - d)) / (p.fin - p.debut), taux: p.taux, duree: p.duree, possible: p.possible, risque: p.risque };
+      return { debut: d, fin: f, mm: (p.mm * (f - d)) / (p.fin - p.debut), taux: p.taux, duree: p.duree, possible: p.possible, attendu: p.attendu, risque: p.risque };
     })
     .filter((p) => p.fin > p.debut);
 }
@@ -420,7 +420,7 @@ function dessinerGraphique() {
 
   const averse = prochaineAverse(prev, maintenant, h);
   if (averse && (r.niveau === 'sec' || averse.debut < r.debut)) {
-    $('#resume-periode').innerHTML += `${r.niveau === 'sec' ? '' : '.'} Averse possible ${averse.dansMinutes < 2 ? 'dès maintenant' : `vers ${heureCourte(averse.debut)}`}, sans certitude.`;
+    $('#resume-periode').innerHTML += `${r.niveau === 'sec' ? '' : '.'} ${averse.nom} ${averse.dansMinutes < 2 ? 'dès maintenant' : `vers ${heureCourte(averse.debut)}`}, sans certitude.`;
   }
 
   // géométrie
@@ -470,7 +470,7 @@ function dessinerGraphique() {
     const x0 = x(p.debut) + 0.6;
     const l = Math.max(1, x(p.fin) - x(p.debut) - 1.2);
     if (p.possible) {
-      svg += `<rect x="${x0}" y="${base - 14}" width="${l}" height="14" rx="1.5" data-niveau="possible"><title>${heureCourte(p.debut)}–${heureCourte(p.fin)} : averse possible (risque ${pourcent(p.risque)})</title></rect>`;
+      svg += `<rect x="${x0}" y="${base - 14}" width="${l}" height="14" rx="1.5" data-niveau="possible"><title>${heureCourte(p.debut)}–${heureCourte(p.fin)} : ${(p.attendu ?? 0) < 1 ? 'averse faible possible' : 'averse possible'} (probabilité ${pourcent(p.risque)})</title></rect>`;
       continue;
     }
     if (niveau === 'sec') continue;
@@ -486,7 +486,7 @@ function dessinerGraphique() {
     const chemin = points.map(([px, v], i) => `${i ? 'L' : 'M'}${px.toFixed(1)},${yCumul(v).toFixed(1)}`).join(' ');
     svg += `<path d="${chemin}" class="courbe-cumul"/>`;
   } else {
-    svg += `<text x="${gauche + largeurUtile / 2}" y="${(base + haut) / 2}" class="vide-svg" text-anchor="middle">${averse ? 'Pas de pluie sûre, averse possible' : 'Pas de pluie prévue'}</text>`;
+    svg += `<text x="${gauche + largeurUtile / 2}" y="${(base + haut) / 2}" class="vide-svg" text-anchor="middle">${averse ? averse.nom : 'Pas de pluie prévue'}</text>`;
   }
   svg += '</svg>';
   zone.innerHTML = svg;
@@ -574,7 +574,7 @@ function verifierAlerte() {
     etat.derniereNotif = maintenant;
     stock.ecrire('derniere-notif', maintenant);
     const titre = `Attention, pluie ${LIBELLES[p.niveau]} ${p.enCours ? 'en cours' : `d'ici ${formatDuree(p.dansMinutes)}`}`;
-    const surete = p.enCours || risque == null ? '' : ` Risque : ${pourcent(risque)}.`;
+    const surete = p.enCours || risque == null ? '' : ` Probabilité : ${pourcent(risque)}.`;
     notifier(titre, `${etat.lieu.nom} : vers ${heureCourte(p.debut)}, environ ${mm(p.total)} jusqu'à ${heureCourte(p.fin)}.${surete}`, 'pluie');
     return;
   }
@@ -583,8 +583,8 @@ function verifierAlerte() {
   if (!bientot(averse) || recente(etat.derniereNotif) || recente(etat.dernierePossible)) return;
   etat.dernierePossible = maintenant;
   stock.ecrire('derniere-possible', maintenant);
-  notifier(`Averse possible ${averse.dansMinutes < 2 ? 'maintenant' : `d'ici ${formatDuree(averse.dansMinutes)}`}`,
-    `${etat.lieu.nom} : vers ${heureCourte(averse.debut)}, sans certitude.${risque == null ? '' : ` Risque : ${pourcent(risque)}.`}`, 'pluie');
+  notifier(`${averse.nom} ${averse.dansMinutes < 2 ? 'maintenant' : `d'ici ${formatDuree(averse.dansMinutes)}`}`,
+    `${etat.lieu.nom} : vers ${heureCourte(averse.debut)}, sans certitude.${risque == null ? '' : ` Probabilité : ${pourcent(risque)}.`}`, 'pluie');
 }
 
 // ---------- alertes programmées (configuration du service en arrière-plan) ----------

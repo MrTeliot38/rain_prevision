@@ -26,6 +26,7 @@ COEFFICIENTS = [
 ]
 RISQUE_SUR = 0.35  # risque à partir duquel on annonce « pluie »
 RISQUE_POSSIBLE = 0.12  # ... et à partir duquel on annonce « averse possible »
+AVERSE_FAIBLE = 1.0  # mm/h : en dessous, une pluie brève (30 min ou moins) n'est qu'un « risque d'averse faible »
 SEUIL_FORT = 1.0  # mm/h : au-dessus, la pluie est bien établie et disparaît moins vite
 SEUIL_PLUIE = 0.1  # mm/h
 
@@ -217,7 +218,8 @@ def risque_dans_l_heure(pas, maintenant):
 def fusionner(quarts, radar, maintenant):
     """Radar seul jusqu'à 1 h, mélange jusqu'à 2 h, modèle ensuite.
 
-    « possible » marque les pas où une averse est possible sans être assez sûre pour être annoncée."""
+    « possible » marque les pas où une averse est possible sans être assez sûre pour être annoncée,
+    « attendu » donne alors son intensité probable (mm/h)."""
     if not radar:
         return quarts
     resultat = []
@@ -237,5 +239,27 @@ def fusionner(quarts, radar, maintenant):
         sure = risque >= RISQUE_SUR
         taux = max(SEUIL_PLUIE, w * r["taux"] + (1 - w) * modele) if sure else 0.0
         resultat.append({**p, "taux": taux, "mm": taux * p["duree"] / 60,
-                         "risque": risque, "possible": not sure and risque >= RISQUE_POSSIBLE})
-    return resultat
+                         "risque": risque, "possible": not sure and risque >= RISQUE_POSSIBLE,
+                         "attendu": r["taux"]})
+    return _declasser_averses_faibles(resultat, radar, maintenant)
+
+
+def _declasser_averses_faibles(quarts, radar, maintenant):
+    """Les pluies très faibles et brèves de l'heure qui vient sont trop incertaines pour être annoncées fermement."""
+    quarts = list(quarts)
+    i = 0
+    while i < len(quarts):
+        j = i
+        while j < len(quarts) and (quarts[j]["taux"] or 0) >= SEUIL_PLUIE:
+            j += 1
+        episode = quarts[i:j]
+        i = max(j, i + 1)
+        if not episode or episode[-1]["fin"] <= maintenant or episode[0]["debut"] >= maintenant + timedelta(hours=1):
+            continue
+        observee = episode[0]["debut"] <= maintenant and radar["pas"][0]["taux"] >= SEUIL_PLUIE  # il pleut déjà : certain
+        breve = episode[-1]["fin"] - episode[0]["debut"] <= timedelta(minutes=30)
+        if observee or not breve or max(p["taux"] for p in episode) >= AVERSE_FAIBLE:
+            continue
+        for k in range(j - len(episode), j):
+            quarts[k] = {**quarts[k], "attendu": quarts[k]["taux"], "taux": 0.0, "mm": 0.0, "possible": True}
+    return quarts

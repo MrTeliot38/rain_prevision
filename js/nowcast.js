@@ -19,6 +19,7 @@ const COEFFICIENTS = [
 ];
 const RISQUE_SUR = 0.35; // risque à partir duquel on annonce « pluie »
 const RISQUE_POSSIBLE = 0.12; // ... et à partir duquel on annonce « averse possible »
+const AVERSE_FAIBLE = 1; // mm/h : en dessous, une pluie brève (30 min ou moins) n'est qu'un « risque d'averse faible »
 const SEUIL_FORT = 1; // mm/h : au-dessus, la pluie est bien établie et disparaît moins vite
 const SEUIL_PLUIE = 0.1; // mm/h
 
@@ -309,10 +310,11 @@ function pasRadarA(radar, t) {
 }
 
 // Fusion : radar seul jusqu'à 1 h, mélange radar/modèle entre 1 h et 2 h, modèle ensuite.
-// « possible » marque les pas où une averse est possible sans être assez sûre pour être annoncée.
+// « possible » marque les pas où une averse est possible sans être assez sûre pour être annoncée,
+// « attendu » donne alors son intensité probable (mm/h).
 export function fusionner(quartsModele, radar, maintenant = Date.now()) {
   if (!radar) return quartsModele;
-  return quartsModele.map((p) => {
+  const quarts = quartsModele.map((p) => {
     if (p.fin <= maintenant) return p;
     const milieu = (p.debut + p.fin) / 2;
     const r = pasRadarA(radar, Math.max(milieu, maintenant));
@@ -328,7 +330,27 @@ export function fusionner(quartsModele, radar, maintenant = Date.now()) {
       ...p, taux, mm: (taux * p.duree) / 60,
       risque,
       possible: !sure && risque >= RISQUE_POSSIBLE,
+      attendu: r.taux,
       source: w === 1 ? 'radar' : 'mixte',
     };
   });
+  return declasserAversesFaibles(quarts, radar, maintenant);
+}
+
+// Les pluies très faibles et brèves de l'heure qui vient sont trop incertaines pour être annoncées fermement.
+function declasserAversesFaibles(quarts, radar, maintenant) {
+  for (let i = 0; i < quarts.length; i++) {
+    let j = i;
+    while (j < quarts.length && (quarts[j].taux ?? 0) >= SEUIL_PLUIE) j++;
+    if (j === i) continue;
+    const episode = quarts.slice(i, j);
+    const { debut } = episode[0], { fin } = episode[episode.length - 1];
+    const observee = debut <= maintenant && radar.pas[0].taux >= SEUIL_PLUIE; // il pleut déjà : certain
+    if (fin > maintenant && debut < maintenant + 3600000 && !observee && fin - debut <= 30 * 60000
+      && Math.max(...episode.map((p) => p.taux)) < AVERSE_FAIBLE) {
+      for (let k = i; k < j; k++) quarts[k] = { ...quarts[k], attendu: quarts[k].taux, taux: 0, mm: 0, possible: true };
+    }
+    i = j;
+  }
+  return quarts;
 }

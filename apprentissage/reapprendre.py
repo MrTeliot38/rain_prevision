@@ -125,8 +125,8 @@ def comparer(dossier):
         b1["egalite"] = manquees_a_egalite(nouveau, pluie, sec, b0["pour_rien"])
         propose = len(liste) >= JOURS_MIN and gain_sur > 0 and b1["egalite"] <= b0["manquees"] + MARGE
     noms = [
-        ("pluie_vient", "« Pluie » annoncée, et elle vient"), ("averse_vient", "« Averse possible », et elle vient"),
-        ("rien_mais_pluie", "« Pas de pluie », mais il pleut"), ("manquees", "Pluies non annoncées"),
+        ("pluie_vient", "Risque fort (35 % et plus) : la pluie vient"), ("averse_vient", "Risque moyen (12 à 35 %) : la pluie vient"),
+        ("rien_mais_pluie", "Risque bas (moins de 12 %) : il pleut quand même"), ("manquees", "Pluies non annoncées"),
         ("pour_rien", "Annonces alors qu'il ne pleut pas"),
         ("egalite", "Pluies non annoncées, à nombre égal de fausses annonces"),
     ]
