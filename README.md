@@ -81,6 +81,7 @@ Le service vérifie la prévision **toutes les 10 minutes**. GitHub peut retarde
 
 - `seuil` : `faible`, `moderee` ou `forte` (intensité minimale qui déclenche l'alerte).
 - `horizon_heures` : 1, 2, 4, 12 ou 24.
+- `averses_possibles` : prévenir aussi quand une averse est possible sans être sûre (seulement avec le seuil `faible`).
 - `si_sec` : envoyer aussi l'alerte programmée quand aucune pluie n'est prévue.
 
 ### Tester le script sur un ordinateur
@@ -102,3 +103,14 @@ vendor/leaflet/                bibliothèque de carte Leaflet 1.9.4 (licence BSD
 alertes/                       script d'alertes ntfy, configuration et état
 .github/workflows/alertes.yml  exécution planifiée toutes les 10 minutes
 ```
+
+## Amélioration continue du modèle
+
+Le workflow `apprentissage.yml` récolte régulièrement de vraies pluies en France (`apprentissage/recolter.py`) et compare les prévisions à ce qui est tombé (`apprentissage/reapprendre.py`). Les données et le rapport sont dans la branche `donnees`. Il ne modifie jamais l'appli : quand un modèle nettement meilleur est prêt (au moins 10 journées de pluie, gain régulier d'un jour à l'autre), il ouvre un ticket. Pour l'installer :
+
+```bash
+git worktree add ../donnees donnees
+python apprentissage/reapprendre.py ../donnees --appliquer
+```
+
+puis incrémenter `?v=N` et `VERSION`, mettre à jour les taux d'erreur affichés dans `index.html`, tester et publier.

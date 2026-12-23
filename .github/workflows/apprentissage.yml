@@ -1,0 +1,63 @@
+name: Apprentissage
+
+# Récolte de vraies pluies (radar) et comparaison des prévisions à la réalité.
+# Les données et le rapport vont dans la branche « donnees » : l'appli et la branche main ne changent jamais ici.
+# Quand un modèle nettement meilleur est prêt, un ticket est ouvert ; c'est à toi de décider de l'installer.
+
+on:
+  schedule:
+    - cron: "23 */3 * * *"   # environ toutes les 3 h (GitHub en saute souvent)
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: apprentissage
+  cancel-in-progress: false
+
+jobs:
+  apprendre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          ref: donnees
+          path: donnees
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: alertes/requirements.txt
+
+      - run: pip install --quiet -r alertes/requirements.txt
+
+      - name: Récolter les pluies des 2 dernières heures
+        run: python apprentissage/recolter.py donnees
+
+      - name: Comparer à la réalité, réapprendre et enregistrer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$(git -C donnees status --porcelain)" ]; then
+            echo "Rien de nouveau."
+            exit 0
+          fi
+          python apprentissage/reapprendre.py donnees --rapport donnees/README.md
+          cat donnees/README.md >> "$GITHUB_STEP_SUMMARY"
+          cd donnees
+          git config user.name "apprentissage-pluie"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Pluies récoltées"
+          git push -q
+          titre="Un meilleur modèle de pluie est prêt"
+          if grep -q "Un meilleur modèle est prêt" README.md \
+             && [ "$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$titre\" in:title" --json number -q length)" = "0" ]; then
+            gh issue create -R "$GITHUB_REPOSITORY" --title "$titre" --body-file README.md
+          fi
